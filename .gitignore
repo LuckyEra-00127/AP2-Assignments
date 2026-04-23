@@ -1,0 +1,17 @@
+# Binaries
+order-service/bin/
+payment-service/bin/
+*.exe
+
+# Environment files (contain passwords — NEVER commit these)
+.env
+*.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
