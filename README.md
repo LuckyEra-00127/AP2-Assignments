@@ -168,18 +168,6 @@ curl http://localhost:8081/payments/{order_id}
 
 # AP2 Assignment 2 — gRPC Migration & Contract-First Development
 
-## Student
-- Name: Taubakabyl Nurlybek
-
-## Overview
-This project is a migration of Assignment 1 from REST-based internal communication to gRPC-based internal communication.
-
-### What changed from Assignment 1
-- The **Order Service** still exposes **REST API** for end users.
-- The **Order Service** now calls the **Payment Service** using **gRPC** instead of REST.
-- A new **server-side streaming gRPC RPC** is implemented for real-time order tracking:
-  - `SubscribeToOrderUpdates(OrderRequest) returns (stream OrderStatusUpdate)`
-- Streaming is tied to **real database changes** using PostgreSQL `LISTEN/NOTIFY`.
 
 ## Architecture
 
@@ -190,3 +178,78 @@ flowchart LR
     S[Streaming Client] -->|gRPC server streaming| O
     O --> OD[(order_db)]
     P --> PD[(payment_db)]
+
+
+# AP2 Assignment 2 — gRPC Migration & Contract-First Development
+
+## Student Information
+- **Name:** Ersultan Makhanbetkhan
+
+## Assignment Overview
+This project is the Assignment 2 solution for **Advanced Programming 2**.
+
+In Assignment 1, the microservices communicated through REST.  
+In Assignment 2, the communication between **Order Service** and **Payment Service** was migrated to **gRPC**, while the **Order Service** still keeps REST endpoints for the external client.
+
+This solution also follows the **Contract-First** approach using:
+- a separate **Proto Repository**
+- a separate **Generated Code Repository**
+- GitHub Actions for remote protobuf generation
+
+The assignment requires:
+- `PaymentService.ProcessPayment`
+- `OrderTrackingService.SubscribeToOrderUpdates`
+- environment-based gRPC configuration
+- real DB-backed server streaming
+- separate proto/generated repositories :contentReference[oaicite:0]{index=0}
+
+---
+
+## Repositories
+
+- **Main Repository:** `https://github.com/LuckyEra-00127/AP2-Assignments`
+- **Proto Repository:** `https://github.com/LuckyEra-00127/ap2-protos`
+- **Generated Code Repository:** `https://github.com/LuckyEra-00127/ap2-generated`
+
+---
+
+## Architecture
+
+### External communication
+- Client → **Order Service** via **REST**
+
+### Internal communication
+- **Order Service** → **Payment Service** via **gRPC**
+
+### Streaming
+- Streaming client → **Order Service** via **gRPC server-side streaming**
+
+### Databases
+- **order-service** uses `order_db`
+- **payment-service** uses `payment_db`
+
+---
+
+## Services
+
+### 1. Order Service
+Responsibilities:
+- expose REST API for users
+- create orders
+- cancel orders
+- call Payment Service through gRPC
+- host gRPC streaming server for order updates
+
+### 2. Payment Service
+Responsibilities:
+- expose gRPC server
+- process payments
+- return payment result to Order Service
+
+---
+
+## Implemented gRPC APIs
+
+### PaymentService
+```proto
+rpc ProcessPayment(PaymentRequest) returns (PaymentResponse);
