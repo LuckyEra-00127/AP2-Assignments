@@ -1,36 +1,44 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
+	"net"
+
+	pb "github.com/LuckyEra-00127/ap2-generated/gen/go/orderpayment/v1"
+	"github.com/gin-gonic/gin"
+	"google.golang.org/grpc"
+
 	"order-service/internal/client"
 	"order-service/internal/repository"
+	"order-service/internal/streaming"
+	transportGRPC "order-service/internal/transport/grpc"
 	transportHTTP "order-service/internal/transport/http"
 	"order-service/internal/usecase"
-
-	"github.com/gin-gonic/gin"
 )
 
-// Config holds all configuration for the Order Service.
 type Config struct {
-	DBHost            string
-	DBPort            string
-	DBUser            string
-	DBPassword        string
-	DBName            string
-	Port              string
-	PaymentServiceURL string
+	DBHost          string
+	DBPort          string
+	DBUser          string
+	DBPassword      string
+	DBName          string
+	HTTPPort        string
+	OrderGRPCPort   string
+	PaymentGRPCAddr string
 }
 
-// App holds the wired-up application.
 type App struct {
-	Config Config
-	Router *gin.Engine
-	DB     *sql.DB
+	Config     Config
+	Router     *gin.Engine
+	DB         *sql.DB
+	GRPCServer *grpc.Server
+	Hub        *streaming.Hub
+	dsn        string
 }
 
-// New builds the application: connects to DB, wires dependencies (Composition Root logic).
 func New(cfg Config) *App {
 	dsn := fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
@@ -44,21 +52,50 @@ func New(cfg Config) *App {
 	if err := db.Ping(); err != nil {
 		log.Fatalf("failed to ping database: %v", err)
 	}
-	log.Println("Connected to Order database")
 
-	// Dependency Injection (manual, as required by Clean Architecture)
 	repo := repository.NewPostgresOrderRepository(db)
-	paymentClient := client.NewHTTPPaymentClient(cfg.PaymentServiceURL)
+	paymentClient := client.NewGRPCPaymentClient(cfg.PaymentGRPCAddr)
 	uc := usecase.NewOrderUseCase(repo, paymentClient)
-	handler := transportHTTP.NewOrderHandler(uc)
 
+	httpHandler := transportHTTP.NewOrderHandler(uc)
 	router := gin.Default()
-	transportHTTP.RegisterRoutes(router, handler)
+	transportHTTP.RegisterRoutes(router, httpHandler)
 
-	return &App{Config: cfg, Router: router, DB: db}
+	hub := streaming.NewHub()
+	grpcServer := grpc.NewServer()
+	pb.RegisterOrderTrackingServiceServer(
+		grpcServer,
+		transportGRPC.NewOrderTrackingServer(repo, hub),
+	)
+
+	return &App{
+		Config:     cfg,
+		Router:     router,
+		DB:         db,
+		GRPCServer: grpcServer,
+		Hub:        hub,
+		dsn:        dsn,
+	}
 }
 
 func (a *App) Run() error {
-	log.Printf("Order Service starting on port %s", a.Config.Port)
-	return a.Router.Run(":" + a.Config.Port)
+	go func() {
+		if err := streaming.StartDBNotifier(context.Background(), a.dsn, a.Hub); err != nil {
+			log.Fatalf("order notifier failed: %v", err)
+		}
+	}()
+
+	go func() {
+		lis, err := net.Listen("tcp", ":"+a.Config.OrderGRPCPort)
+		if err != nil {
+			log.Fatalf("failed to listen for order grpc server: %v", err)
+		}
+		log.Printf("Order gRPC tracking server started on :%s", a.Config.OrderGRPCPort)
+		if err := a.GRPCServer.Serve(lis); err != nil {
+			log.Fatalf("order grpc server failed: %v", err)
+		}
+	}()
+
+	log.Printf("Order HTTP server started on :%s", a.Config.HTTPPort)
+	return a.Router.Run(":" + a.Config.HTTPPort)
 }

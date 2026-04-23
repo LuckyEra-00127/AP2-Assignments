@@ -164,3 +164,29 @@ curl http://localhost:8081/payments/{order_id}
 | HTTP client timeout = 2 seconds | HTTP Payment Client |
 | 503 on payment service unavailability | Order HTTP Handler |
 | Idempotency-Key deduplication | Order Use Case + DB UNIQUE constraint |
+
+
+# AP2 Assignment 2 — gRPC Migration & Contract-First Development
+
+## Student
+- Name: Taubakabyl Nurlybek
+
+## Overview
+This project is a migration of Assignment 1 from REST-based internal communication to gRPC-based internal communication.
+
+### What changed from Assignment 1
+- The **Order Service** still exposes **REST API** for end users.
+- The **Order Service** now calls the **Payment Service** using **gRPC** instead of REST.
+- A new **server-side streaming gRPC RPC** is implemented for real-time order tracking:
+  - `SubscribeToOrderUpdates(OrderRequest) returns (stream OrderStatusUpdate)`
+- Streaming is tied to **real database changes** using PostgreSQL `LISTEN/NOTIFY`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    C[Client / Postman / curl] -->|REST| O[Order Service]
+    O -->|gRPC unary: ProcessPayment| P[Payment Service]
+    S[Streaming Client] -->|gRPC server streaming| O
+    O --> OD[(order_db)]
+    P --> PD[(payment_db)]

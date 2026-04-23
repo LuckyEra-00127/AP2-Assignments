@@ -5,7 +5,7 @@ import (
 	"os"
 	"payment-service/internal/app"
 
-	_ "github.com/lib/pq" // PostgreSQL driver
+	_ "github.com/lib/pq"
 )
 
 func main() {
@@ -15,7 +15,7 @@ func main() {
 		DBUser:     getEnv("DB_USER", "postgres"),
 		DBPassword: getEnv("DB_PASSWORD", "postgres"),
 		DBName:     getEnv("DB_NAME", "payment_db"),
-		Port:       getEnv("PORT", "8081"),
+		GRPCPort:   getEnv("PAYMENT_GRPC_PORT", "50051"),
 	}
 
 	a := app.New(cfg)

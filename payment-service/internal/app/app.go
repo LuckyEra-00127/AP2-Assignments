@@ -4,11 +4,14 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
-	"payment-service/internal/repository"
-	transportHTTP "payment-service/internal/transport/http"
-	"payment-service/internal/usecase"
+	"net"
 
-	"github.com/gin-gonic/gin"
+	pb "github.com/LuckyEra-00127/ap2-generated/gen/go/orderpayment/v1"
+	"google.golang.org/grpc"
+
+	"payment-service/internal/repository"
+	transportGRPC "payment-service/internal/transport/grpc"
+	"payment-service/internal/usecase"
 )
 
 type Config struct {
@@ -17,13 +20,13 @@ type Config struct {
 	DBUser     string
 	DBPassword string
 	DBName     string
-	Port       string
+	GRPCPort   string
 }
 
 type App struct {
-	Config Config
-	Router *gin.Engine
-	DB     *sql.DB
+	Config     Config
+	DB         *sql.DB
+	GRPCServer *grpc.Server
 }
 
 func New(cfg Config) *App {
@@ -34,25 +37,36 @@ func New(cfg Config) *App {
 
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
-		log.Fatalf("failed to open database connection: %v", err)
+		log.Fatalf("failed to open payment database connection: %v", err)
 	}
 	if err := db.Ping(); err != nil {
 		log.Fatalf("failed to ping payment database: %v", err)
 	}
-	log.Println("Connected to Payment database")
 
-	// Manual Dependency Injection (Composition Root)
 	repo := repository.NewPostgresPaymentRepository(db)
 	uc := usecase.NewPaymentUseCase(repo)
-	handler := transportHTTP.NewPaymentHandler(uc)
 
-	router := gin.Default()
-	transportHTTP.RegisterRoutes(router, handler)
+	grpcServer := grpc.NewServer(
+		grpc.UnaryInterceptor(transportGRPC.LoggingInterceptor),
+	)
+	pb.RegisterPaymentServiceServer(
+		grpcServer,
+		transportGRPC.NewPaymentGRPCServer(uc),
+	)
 
-	return &App{Config: cfg, Router: router, DB: db}
+	return &App{
+		Config:     cfg,
+		DB:         db,
+		GRPCServer: grpcServer,
+	}
 }
 
 func (a *App) Run() error {
-	log.Printf("Payment Service starting on port %s", a.Config.Port)
-	return a.Router.Run(":" + a.Config.Port)
+	lis, err := net.Listen("tcp", ":"+a.Config.GRPCPort)
+	if err != nil {
+		return err
+	}
+
+	log.Printf("Payment gRPC server started on :%s", a.Config.GRPCPort)
+	return a.GRPCServer.Serve(lis)
 }

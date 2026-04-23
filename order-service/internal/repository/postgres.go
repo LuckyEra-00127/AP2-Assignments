@@ -16,14 +16,6 @@ func NewPostgresOrderRepository(db *sql.DB) OrderRepository {
 	return &postgresOrderRepository{db: db}
 }
 
-func (r *postgresOrderRepository) Create(o *domain.Order) error {
-	query := `
-		INSERT INTO orders (id, customer_id, item_name, amount, status, idempotency_key, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`
-	_, err := r.db.Exec(query, o.ID, o.CustomerID, o.ItemName, o.Amount, o.Status, o.IdempotencyKey, o.CreatedAt)
-	return err
-}
-
 func (r *postgresOrderRepository) FindByID(id string) (*domain.Order, error) {
 	query := `
 		SELECT id, customer_id, item_name, amount, status, COALESCE(idempotency_key, ''), created_at
@@ -64,4 +56,31 @@ func (r *postgresOrderRepository) scanOrder(row *sql.Row) (*domain.Order, error)
 		return nil, err
 	}
 	return o, nil
+}
+
+func (r *postgresOrderRepository) Create(o *domain.Order) error {
+	query := `
+		INSERT INTO orders (
+			id,
+			customer_id,
+			item_name,
+			amount,
+			status,
+			idempotency_key,
+			created_at
+		)
+		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7)
+	`
+
+	_, err := r.db.Exec(
+		query,
+		o.ID,
+		o.CustomerID,
+		o.ItemName,
+		o.Amount,
+		o.Status,
+		o.IdempotencyKey,
+		o.CreatedAt,
+	)
+	return err
 }

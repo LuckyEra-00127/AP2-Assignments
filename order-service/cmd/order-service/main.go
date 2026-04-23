@@ -5,20 +5,19 @@ import (
 	"order-service/internal/app"
 	"os"
 
-	_ "github.com/lib/pq" // PostgreSQL driver — must be imported in main
+	_ "github.com/lib/pq"
 )
 
-// main.go is the Composition Root. It reads config and starts the app.
-// Manual Dependency Injection happens in app.New().
 func main() {
 	cfg := app.Config{
-		DBHost:            getEnv("DB_HOST", "localhost"),
-		DBPort:            getEnv("DB_PORT", "5432"),
-		DBUser:            getEnv("DB_USER", "postgres"),
-		DBPassword:        getEnv("DB_PASSWORD", "postgres"),
-		DBName:            getEnv("DB_NAME", "order_db"),
-		Port:              getEnv("PORT", "8080"),
-		PaymentServiceURL: getEnv("PAYMENT_SERVICE_URL", "http://localhost:8081"),
+		DBHost:          getEnv("DB_HOST", "localhost"),
+		DBPort:          getEnv("DB_PORT", "5432"),
+		DBUser:          getEnv("DB_USER", "postgres"),
+		DBPassword:      getEnv("DB_PASSWORD", "postgres"),
+		DBName:          getEnv("DB_NAME", "order_db"),
+		HTTPPort:        getEnv("PORT", "8080"),
+		OrderGRPCPort:   getEnv("ORDER_GRPC_PORT", "50052"),
+		PaymentGRPCAddr: getEnv("PAYMENT_GRPC_ADDR", "localhost:50051"),
 	}
 
 	a := app.New(cfg)
